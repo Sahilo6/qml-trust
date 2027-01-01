@@ -17,7 +17,6 @@
 \large Calibration and Conformal Prediction for Variational and Kernel Quantum Models\\ Against Matched Classical Baselines, Under Shot and Gate Noise}
 \author{Sahil Sadhwani\\ \small School of Computer Science and Engineering, Vellore Institute of Technology, India\\
 \small \texttt{sahil.sadhwani2024@vitstudent.ac.in}
-% TODO(user): add faculty co-author / endorser here if they contribute
 }
 \date{}
 
@@ -29,7 +28,6 @@ Quantum machine learning papers mostly report accuracy. We ask a different quest
 \end{abstract}
 
 \section{Introduction}
-%%DRAFT: user to rewrite in own voice
 Quantum machine learning (QML) papers usually report one number: accuracy. In any setting where a prediction feeds a decision, such as triage in medical imaging, accuracy is not enough. We also need to know when the model is unsure, and whether its stated confidence can be trusted. Two tools answer these questions for classical models. Calibration measures whether a model's confidence matches its accuracy~\citep{guo2017}. Conformal prediction wraps any classifier and returns prediction sets that contain the true label with a chosen probability, with a finite-sample guarantee that only needs exchangeable data~\citep{angelopoulos2021,sadinle2019,romano2020aps}.
 
 These tools have rarely been tested on quantum classifiers and classical models side by side. The large accuracy benchmark of \citet{bowles2024} found that out-of-the-box classical models usually beat the quantum ones and that removing entanglement often did not hurt. Recent benchmarks add calibration error~\citep{gillani2026ids} or finite-shot and gate noise~\citep{siraj2026matched} to such comparisons, but neither uses conformal prediction. Separately, \citet{park2023qcp} and \citet{spencer2025aqcp} adapted conformal prediction to the randomness of quantum measurement and to drifting hardware noise. What is missing is a comparison that covers both tools: are quantum classifiers better or worse at knowing what they do not know, and what happens to their uncertainty estimates when the device is noisier than the one they were calibrated on?
@@ -173,7 +171,6 @@ Table~\ref{tab:device} repeats the deployment comparison with the device noise m
 \end{table}
 
 \section{Discussion}
-%%DRAFT: user to rewrite in own voice
 \paragraph{No uncertainty advantage, and one clear risk.} In this benchmark, quantum classifiers that train well are about as calibrated and as efficient under conformal prediction as small classical models, and never better. This extends the accuracy finding of \citet{bowles2024} to uncertainty, and agrees with the comparable calibration error reported by \citet{gillani2026ids} on a different task. The quantum-specific risk is not calibration on a noiseless simulator but the gap between the simulator and the device.
 
 \paragraph{Practical recommendations.} (1) Never calibrate a quantum classifier on exact expectation values if it will be run with finite shots. Calibrate with the deployment shot budget, or use a method that models shot randomness explicitly, such as quantum conformal prediction~\citep{park2023qcp}. (2) Inspect readout magnitudes after training. Small $|\langle Z\rangle|$ with large head weights is a cheap warning sign of shot fragility. (3) If the model's clean accuracy is above the target coverage, expect gate-noise drift to cause under-coverage rather than over-coverage, and recalibrate on the device. Recalibration needs only a few hundred labelled inputs run on the device. (4) For drifting hardware, online recalibration~\citep{spencer2025aqcp} is the natural next step; our sign rule suggests which models need it most.
@@ -186,12 +183,10 @@ Table~\ref{tab:device} repeats the deployment comparison with the device noise m
 All experiments use classical simulation of 8 qubits; no real quantum hardware was used. The main noise model is uniform depolarizing noise, which ignores readout error, crosstalk and coherent errors. The device noise models of Section~\ref{sec:device} add readout error, relaxation and per-gate error rates, but each is a static snapshot: it contains no time-varying drift, which is exactly the effect a real calibrate-then-deploy gap would add, and it omits crosstalk and leakage. Because of simulation cost the entangled VQC was run on device models for one seed per dataset only. The tasks are binary with 8 input features. Hyperparameters are fixed rather than tuned for every model, following a single protocol for quantum and classical models alike; a per-model tuning budget could change individual rankings. The medical tasks use PCA features, so their absolute accuracies are far below image models and should not be read as clinical results.
 
 \section*{Reproducibility}
-% TODO(user): make the repository public before submission.
 {\sloppy Code, vendored data generators and all raw logs are available at \url{https://github.com/Sahilo6/qml-trust}.
 Running \texttt{python src/run\_all.py} reproduces the results; \texttt{src/tables.py} and \texttt{src/figures.py} regenerate every table, figure and number in the text. \texttt{src/run\_device.py} reproduces Section~\ref{sec:device}, and \texttt{hardware/ibm/run\_ibm.py} is written to run the same experiment on a real IBM device (calibrate in one month, deploy in the next); only its local dry-run mode on the device noise models has been tested.\par}
 
 \section*{Acknowledgements}
-% TODO(user): confirm wording
 The author used an AI coding assistant (Claude Code) to help write the experiment code and draft parts of the text. All experiments were run, and all numbers checked, by the author, who takes full responsibility for the content.
 
 
