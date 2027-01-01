@@ -1,0 +1,52 @@
+{
+ "model->day0": {
+  "coverage": 0.9555555555555556,
+  "mean_size": 0.9555555555555556,
+  "singleton_rate": 0.9555555555555556,
+  "empty_rate": 0.044444444444444446,
+  "referral_rate": 0.0444444444444444,
+  "singleton_acc": 1.0,
+  "worst_class_coverage": 0.9361702127659575,
+  "acc": 0.9666666666666667
+ },
+ "day0->day0": {
+  "coverage": 0.9555555555555556,
+  "mean_size": 0.9555555555555556,
+  "singleton_rate": 0.9555555555555556,
+  "empty_rate": 0.044444444444444446,
+  "referral_rate": 0.0444444444444444,
+  "singleton_acc": 1.0,
+  "worst_class_coverage": 0.9361702127659575,
+  "acc": 0.9666666666666667
+ },
+ "day0->day1": {
+  "coverage": 0.9444444444444444,
+  "mean_size": 0.9555555555555556,
+  "singleton_rate": 0.9555555555555556,
+  "empty_rate": 0.044444444444444446,
+  "referral_rate": 0.0444444444444444,
+  "singleton_acc": 0.9883720930232558,
+  "worst_class_coverage": 0.9148936170212766,
+  "acc": 0.9722222222222222
+ },
+ "day1->day1": {
+  "coverage": 0.9444444444444444,
+  "mean_size": 0.9555555555555556,
+  "singleton_rate": 0.9555555555555556,
+  "empty_rate": 0.044444444444444446,
+  "referral_rate": 0.0444444444444444,
+  "singleton_acc": 0.9883720930232558,
+  "worst_class_coverage": 0.9148936170212766,
+  "acc": 0.9722222222222222
+ },
+ "model->model": {
+  "coverage": 0.9611111111111111,
+  "mean_size": 0.9666666666666667,
+  "singleton_rate": 0.9666666666666667,
+  "empty_rate": 0.03333333333333333,
+  "referral_rate": 0.033333333333333326,
+  "singleton_acc": 0.9942528735632183,
+  "worst_class_coverage": 0.9468085106382979,
+  "acc": 0.9666666666666667
+ }
+}

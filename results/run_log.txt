@@ -1,0 +1,26 @@
+done linearly_separable seed=4 in 1071s
+done linearly_separable seed=0 in 1075s
+done linearly_separable seed=3 in 1075s
+done linearly_separable seed=1 in 1079s
+done hidden_manifold seed=1 in 1080s
+done linearly_separable seed=2 in 1081s
+done hidden_manifold seed=2 in 1081s
+done hidden_manifold seed=0 in 1082s
+done hidden_manifold seed=3 in 1000s
+done hidden_manifold seed=4 in 1002s
+done two_curves seed=0 in 1004s
+done two_curves seed=2 in 1001s
+done two_curves seed=4 in 1002s
+done two_curves seed=3 in 1003s
+done two_curves seed=1 in 1007s
+done pneumoniamnist seed=0 in 1005s
+done breastmnist seed=0 in 504s
+done breastmnist seed=2 in 504s
+done breastmnist seed=1 in 506s
+done breastmnist seed=3 in 504s
+done pneumoniamnist seed=1 in 824s
+done pneumoniamnist seed=2 in 820s
+done pneumoniamnist seed=3 in 818s
+done pneumoniamnist seed=4 in 817s
+done breastmnist seed=4 in 329s
+wrote results/results.json

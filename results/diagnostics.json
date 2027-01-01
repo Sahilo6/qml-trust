@@ -1,0 +1,122 @@
+{
+ "linearly_separable|vqc": {
+  "mean_abs_z": 0.0669421277879104,
+  "w_norm": 19.627031668778237,
+  "bias": -0.07439253061877059,
+  "clean_logit_sd": 2.0880787490895987,
+  "shot64_logit_noise_sd": 2.771796210313575,
+  "shot_noise_to_signal": 1.3274385420195847,
+  "depol_contraction": 0.5139887130431269,
+  "frac_pred1_clean": 0.6,
+  "frac_pred1_depol": 0.5777777777777777,
+  "test_acc": 0.7177777777777777
+ },
+ "linearly_separable|vqc_noent": {
+  "mean_abs_z": 0.6045682653676128,
+  "w_norm": 10.358010992890256,
+  "bias": -0.29590275411294753,
+  "clean_logit_sd": 7.167074520466532,
+  "shot64_logit_noise_sd": 0.9079143993480367,
+  "shot_noise_to_signal": 0.12667852088817644,
+  "depol_contraction": 0.9226197308105573,
+  "frac_pred1_clean": 0.5311111111111111,
+  "frac_pred1_depol": 0.5311111111111111,
+  "test_acc": 0.9911111111111112
+ },
+ "hidden_manifold|vqc": {
+  "mean_abs_z": 0.07753523496987394,
+  "w_norm": 18.59904181258121,
+  "bias": -0.27592377499745974,
+  "clean_logit_sd": 2.6735183616573166,
+  "shot64_logit_noise_sd": 2.371424408537561,
+  "shot_noise_to_signal": 0.8870050950641358,
+  "depol_contraction": 0.5063887085191446,
+  "frac_pred1_clean": 0.5311111111111111,
+  "frac_pred1_depol": 0.49333333333333335,
+  "test_acc": 0.8177777777777778
+ },
+ "hidden_manifold|vqc_noent": {
+  "mean_abs_z": 0.4433737753461518,
+  "w_norm": 6.485662853949698,
+  "bias": 0.07980870839082282,
+  "clean_logit_sd": 4.042984916085259,
+  "shot64_logit_noise_sd": 0.6546333694318912,
+  "shot_noise_to_signal": 0.16191833089146412,
+  "depol_contraction": 0.9226197308105575,
+  "frac_pred1_clean": 0.4955555555555556,
+  "frac_pred1_depol": 0.4955555555555556,
+  "test_acc": 0.88
+ },
+ "two_curves|vqc": {
+  "mean_abs_z": 0.1050792623431356,
+  "w_norm": 17.387080522845334,
+  "bias": -0.5949611532569511,
+  "clean_logit_sd": 4.061064098517259,
+  "shot64_logit_noise_sd": 2.614739306250749,
+  "shot_noise_to_signal": 0.6438557094445813,
+  "depol_contraction": 0.4488683883243756,
+  "frac_pred1_clean": 0.4866666666666667,
+  "frac_pred1_depol": 0.45111111111111113,
+  "test_acc": 0.9733333333333334
+ },
+ "two_curves|vqc_noent": {
+  "mean_abs_z": 0.6383658368915417,
+  "w_norm": 10.248840882150846,
+  "bias": -0.9036156906913719,
+  "clean_logit_sd": 5.057416093609319,
+  "shot64_logit_noise_sd": 0.9912202397326696,
+  "shot_noise_to_signal": 0.19599341272022305,
+  "depol_contraction": 0.9226197308105573,
+  "frac_pred1_clean": 0.48444444444444446,
+  "frac_pred1_depol": 0.48444444444444446,
+  "test_acc": 0.9844444444444445
+ },
+ "pneumoniamnist|vqc": {
+  "mean_abs_z": 0.07879685827184384,
+  "w_norm": 18.277196812443936,
+  "bias": 1.3003329858530228,
+  "clean_logit_sd": 2.8691216824922314,
+  "shot64_logit_noise_sd": 2.69782629676593,
+  "shot_noise_to_signal": 0.9402969254418281,
+  "depol_contraction": 0.5443644736121586,
+  "frac_pred1_clean": 0.7333333333333333,
+  "frac_pred1_depol": 0.84,
+  "test_acc": 0.8088888888888889
+ },
+ "pneumoniamnist|vqc_noent": {
+  "mean_abs_z": 0.48825185029547846,
+  "w_norm": 6.528293300384195,
+  "bias": 0.7948916982857472,
+  "clean_logit_sd": 3.7139516860756303,
+  "shot64_logit_noise_sd": 0.6420673649317898,
+  "shot_noise_to_signal": 0.1728798377585343,
+  "depol_contraction": 0.9226197308105575,
+  "frac_pred1_clean": 0.7133333333333334,
+  "frac_pred1_depol": 0.7155555555555555,
+  "test_acc": 0.9088888888888889
+ },
+ "breastmnist|vqc": {
+  "mean_abs_z": 0.06945156757366884,
+  "w_norm": 21.28800243856158,
+  "bias": 1.9155528042668333,
+  "clean_logit_sd": 2.2412896254362518,
+  "shot64_logit_noise_sd": 3.13259297224858,
+  "shot_noise_to_signal": 1.3976743285191633,
+  "depol_contraction": 0.49598867254628853,
+  "frac_pred1_clean": 0.7905982905982906,
+  "frac_pred1_depol": 0.9188034188034188,
+  "test_acc": 0.7606837606837606
+ },
+ "breastmnist|vqc_noent": {
+  "mean_abs_z": 0.4593314030256151,
+  "w_norm": 6.287472901244981,
+  "bias": 0.9223683269514719,
+  "clean_logit_sd": 1.8734494968959625,
+  "shot64_logit_noise_sd": 0.7010299919427455,
+  "shot_noise_to_signal": 0.3741920949052813,
+  "depol_contraction": 0.9226197308105567,
+  "frac_pred1_clean": 0.8290598290598291,
+  "frac_pred1_depol": 0.8376068376068376,
+  "test_acc": 0.7564102564102564
+ }
+}

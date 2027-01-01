@@ -1,0 +1,12 @@
+\begin{tabular}{lccc|ccc|ccc}
+\toprule
+ & \multicolumn{3}{c|}{64 shots, $p=0$: coverage} & \multicolumn{3}{c|}{VQC, $p=0.01$, exact} & \multicolumn{3}{c}{VQC (no ent.), $p=0.01$, exact} \\
+Dataset & VQC & VQC (no ent.) & Q-kernel & cov. & worst class & size & cov. & worst class & size \\
+\midrule
+Lin. separable & 0.770 & 0.908 & 0.835 & 0.968 & 0.959 & 1.69 & 0.905 & 0.887 & 0.91 \\
+Hidden manifold & 0.780 & 0.878 & 0.819 & 0.923 & 0.884 & 1.36 & 0.895 & 0.890 & 1.07 \\
+Two curves & 0.764 & 0.868 & 0.736 & 0.684 & 0.481 & 0.68 & 0.879 & 0.848 & 0.88 \\
+PneumoniaMNIST & 0.819 & 0.893 & 0.854 & 0.912 & 0.701 & 1.23 & 0.897 & 0.805 & 0.98 \\
+BreastMNIST & 0.802 & 0.905 & 0.871 & 0.946 & 0.806 & 1.69 & 0.921 & 0.743 & 1.50 \\
+\bottomrule
+\end{tabular}

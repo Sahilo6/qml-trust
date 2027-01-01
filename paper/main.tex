@@ -1,0 +1,210 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage{caption}
+\captionsetup{font=small}
+\newcommand{\std}[1]{{\scriptsize$\pm$#1}}
+\input{numbers.tex}
+
+\title{How Trustworthy Are Quantum Classifiers?\\
+\large Calibration and Conformal Prediction for Variational and Kernel Quantum Models\\ Against Matched Classical Baselines, Under Shot and Gate Noise}
+\author{Sahil Sadhwani\\ \small School of Computer Science and Engineering, Vellore Institute of Technology, India\\
+\small \texttt{EMAIL-TODO}
+% TODO(user): add faculty co-author / endorser here if they contribute
+}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Quantum machine learning papers mostly report accuracy. We ask a different question: do quantum classifiers know when they are wrong, and do standard uncertainty tools keep working when measurement and gate noise change between calibration and deployment? We benchmark two variational quantum classifiers (with and without entanglement) and a quantum kernel model against four classical baselines, including a parameter-matched MLP, on five binary tasks (three from a published QML benchmark suite, two from MedMNIST), over \nSeeds{} seeds. We measure calibration error and the coverage and size of split conformal prediction sets. Without noise, the quantum models that train well are as calibrated as the classical ones but not better (ECE after temperature scaling \eceTsQK{} for the quantum kernel and \eceTsVQCne{} for the unentangled VQC, against \eceTsMLPm{} for the matched MLP), while the entangled VQC is the least accurate (\accVQC) and worst-calibrated model. Under noise, calibrating on exact simulator outputs and deploying with 64 shots drops the coverage of a 90\% conformal predictor to \covVQCDriftPZeroSLo{} for the entangled VQC and \covQKDriftSLo{} for the quantum kernel; recalibrating with the deployment shot budget restores it (\meanMatchedVQC). Depolarizing gate noise moves coverage in either direction, and the direction is predicted in \signAgree{} of \signTot{} affected runs by whether the clean model's accuracy exceeds the target coverage. On noise models of two IBM Heron-generation chips, readout, relaxation and gate errors add little beyond shot noise (drift coverage \devCovVQCneExFez{} for the unentangled VQC and \devCovVQCExFez{} for the entangled one), and we release a script for repeating the experiment on real IBM hardware, which we have not yet done. We trace both effects to a simple mechanism: entangled circuits produce readouts concentrated near zero, so the classical head amplifies them, and shot noise with them. All code, logs and a verified batched density-matrix simulator are released.
+\end{abstract}
+
+\section{Introduction}
+%%DRAFT: user to rewrite in own voice
+Quantum machine learning (QML) papers usually report one number: accuracy. In any setting where a prediction feeds a decision, such as triage in medical imaging, accuracy is not enough. We also need to know when the model is unsure, and whether its stated confidence can be trusted. Two tools answer these questions for classical models. Calibration measures whether a model's confidence matches its accuracy~\citep{guo2017}. Conformal prediction wraps any classifier and returns prediction sets that contain the true label with a chosen probability, with a finite-sample guarantee that only needs exchangeable data~\citep{angelopoulos2021,sadinle2019,romano2020aps}.
+
+These tools have rarely been tested on quantum classifiers and classical models side by side. The large accuracy benchmark of \citet{bowles2024} found that out-of-the-box classical models usually beat the quantum ones and that removing entanglement often did not hurt. Recent benchmarks add calibration error~\citep{gillani2026ids} or finite-shot and gate noise~\citep{siraj2026matched} to such comparisons, but neither uses conformal prediction. Separately, \citet{park2023qcp} and \citet{spencer2025aqcp} adapted conformal prediction to the randomness of quantum measurement and to drifting hardware noise. What is missing is a comparison that covers both tools: are quantum classifiers better or worse at knowing what they do not know, and what happens to their uncertainty estimates when the device is noisier than the one they were calibrated on?
+
+This paper measures exactly that. We train two variational quantum classifiers (with and without entanglement) and a quantum kernel model, alongside four classical baselines including a parameter-matched MLP, on three synthetic tasks from the \citet{bowles2024} benchmark suite and two medical imaging tasks from MedMNIST~\citep{medmnist2023}. For each model we report calibration error before and after temperature scaling and the coverage and size of split conformal prediction sets. We then vary the number of measurement shots and the strength of depolarizing gate noise, and compare two deployment policies: calibrate once on a noiseless simulator, or recalibrate under the noise the model will actually see.
+
+\paragraph{Contributions.}
+\begin{itemize}
+\item To our knowledge, the first comparison of conformal prediction sets (coverage and size) between quantum classifiers and classical baselines including a parameter-matched one, reported together with calibration before and after temperature scaling: no quantum model is better calibrated than its classical counterparts, and the entangled VQC is the worst (Section~\ref{sec:rq1}).
+\item A noise study separating two deployment policies. Calibrating on a noiseless simulator breaks the 90\% coverage guarantee under realistic shot budgets; recalibrating under the deployment noise restores it (Section~\ref{sec:rq4}).
+\item A mechanism with a testable prediction: readout concentration explains shot fragility, and the sign of the gate-noise coverage shift follows from the clean accuracy relative to $1-\alpha$, confirmed in \signAgree{} of \signTot{} runs (Section~\ref{sec:mech}).
+\item A device-level check on noise models of two IBM Heron-generation chips, with a released script and protocol for measuring real calibration drift on IBM devices within the free monthly allowance; so far these have only been tested on the noise models (Section~\ref{sec:device}).
+\item A batched density-matrix simulator for the circuits studied, checked against PennyLane's \texttt{default.mixed} to $10^{-13}$, which makes noise sweeps over thousands of inputs practical on a laptop.
+\item A fully reproducible pipeline: every number in this paper is generated from the experiment logs by script.
+\end{itemize}
+
+\section{Background and related work}
+\paragraph{Quantum classifiers.} Variational quantum classifiers (VQCs) encode a data point into rotation angles, apply trainable gates, and read out expectation values~\citep{cerezo2021,schuld2019}. Re-uploading the data in every layer increases expressivity~\citep{perezsalinas2020,schuld2021encoding}. Quantum kernel methods instead use the overlap of two encoded states as a kernel inside a classical support vector machine~\citep{havlicek2019,schuld2019}. Known obstacles include barren plateaus in training~\citep{mcclean2018}, exponential concentration of kernel values~\citep{thanasilp2022}, which bandwidth tuning partly mitigates~\citep{shaydulin2022}, and the observation that classical models given the same data can often match quantum ones~\citep{huang2021power,bowles2024}. All of this runs on noisy intermediate-scale hardware~\citep{preskill2018}, where every expectation value is estimated from a finite number of shots.
+
+\paragraph{Calibration and conformal prediction.} A classifier is calibrated if, among inputs where it reports confidence $c$, a fraction $c$ is correct. Expected calibration error (ECE) summarises the gap, and temperature scaling is a strong one-parameter fix~\citep{guo2017}. Split conformal prediction uses a held-out calibration set to choose a threshold on a nonconformity score, so that prediction sets cover the true label with probability at least $1-\alpha$ when calibration and test data are exchangeable~\citep{angelopoulos2021}. We use the LAC score~\citep{sadinle2019} and adaptive prediction sets (APS)~\citep{romano2020aps}. When the test distribution shifts, the guarantee can fail~\citep{tibshirani2019,barber2023}. For quantum models, a change in device noise between calibration and deployment is exactly such a shift.
+
+\paragraph{Conformal prediction for QML.} \citet{park2023qcp} proposed quantum conformal prediction, which treats the shot-to-shot randomness of a quantum model as part of the predictor and keeps the coverage guarantee under arbitrary shot noise and hardware noise, provided calibration and test see the same noise. \citet{spencer2025aqcp} added online recalibration for drifting hardware. Our study is complementary. We do not propose a new conformal method. We measure how standard calibration and conformal tools behave on quantum classifiers compared with classical ones, and how much coverage is lost when the noise at calibration time and test time differ.
+
+\paragraph{Concurrent work on uncertainty in QML.} Several 2026 papers study parts of this question. \citet{gillani2026ids} compare hybrid variational circuits and quantum kernels with tuned and parameter-matched classical models on network intrusion data. They report expected calibration error and a gate-noise sweep, and find calibration comparable between their hybrids and a random forest. \citet{siraj2026matched} compare a quantum kernel and a VQC with tuned classical models on six clinical datasets. They find no significant quantum advantage, no significant change when entanglement is removed from the kernel, and finite-shot estimation rather than gate noise as the main practical cost. Neither study uses conformal prediction. \citet{angelino2026} combine a Bayesian variational circuit with temperature scaling and conformal prediction, but compare only quantum variants. \citet{catak2026quantumuq} provides a software library for uncertainty metrics of quantum models. We differ in comparing conformal coverage and set size across quantum and classical models, and in measuring the coverage lost when a model is calibrated under one noise level and deployed under another.
+
+\section{Experimental setup}
+\subsection{Data}
+We use three generators from the benchmark suite of \citet{bowles2024} (vendored under its Apache-2.0 licence, with their published generation parameters): \emph{linearly separable} (margin $0.02d$), \emph{hidden manifold} (6-dimensional manifold), and \emph{two curves} (degree 5, offset 0.1, noise 0.01). We draw 1500 points per seed instead of their 300, because conformal prediction needs separate calibration and test sets. We add two binary medical tasks from MedMNIST v2~\citep{medmnist2023}: PneumoniaMNIST (stratified subsample of 1500 images) and BreastMNIST (all 780 images). The images are reduced to $d=8$ features by PCA fit on the training split. All features are standardised using training statistics.
+
+For each of \nSeeds{} seeds we draw a fresh stratified split: 40\% train, 10\% for fitting the temperature, 20\% for conformal calibration, and 30\% test. We pool and re-split the official MedMNIST splits so that calibration and test data are exchangeable by construction, which isolates the effect of noise from dataset shift.
+
+\subsection{Models}
+\paragraph{Quantum.} \textbf{VQC}: 8 qubits, \vqcLayers{} re-uploading layers, each applying $R_Y(x_i)$ to qubit $i$, a trainable general rotation on every qubit, and a ring of CNOTs. The readout is a linear head on all eight $\langle Z_i\rangle$, giving \vqcParams{} trainable parameters, trained with Adam (learning rate 0.05) for \vqcEpochs{} full-batch epochs on binary cross-entropy. \textbf{VQC (no ent.)} is the same circuit with the CNOT ring removed, following the entanglement ablation of \citet{bowles2024}. \textbf{Q-kernel} uses the fidelity kernel of an IQP-style feature map~\citep{havlicek2019} with two repetitions. Its bandwidth is chosen from $\{0.1, 0.3, 1.0\}$ by 3-fold cross-validation on the training split, and probabilities come from Platt scaling~\citep{lin2007platt}. All circuits are simulated with PennyLane~\citep{bergholm2018}.
+
+\paragraph{Classical.} Logistic regression; an MLP with one hidden layer of 8 units (\mlpmParams{} parameters, matched to the VQC); a default scikit-learn MLP (100 hidden units); and an RBF support vector machine with Platt scaling. No model, classical or quantum, is tuned beyond what is described here. All settings were fixed before the full run.
+
+\subsection{Uncertainty evaluation}
+For each model we compute test accuracy, ECE (15 equal-width bins), negative log-likelihood and Brier score, first on raw probabilities and then after temperature scaling fit on the temperature split~\citep{guo2017}. Using the temperature-scaled probabilities, we calibrate LAC and APS conformal predictors at $\alpha\in\{0.1, 0.05\}$ on the calibration split and report test coverage, mean set size, and the singleton rate. For binary problems a set of size 2 means ``unsure'', so mean set size directly measures how often the model has to abstain.
+
+\subsection{Noise models}\label{sec:setup-noise}
+\paragraph{Shot noise.} A real device returns bitstrings, not expectation values. For each input we compute the exact Born distribution over all $2^8$ bitstrings, draw $S\in\{1024, 256, 64\}$ samples from it, and estimate every $\langle Z_i\rangle$ from the same samples. This is an exact model of finite-shot readout, including the correlations between qubits. For the quantum kernel, each kernel entry is estimated as a binomial proportion over $S$ shots, as in a compute-uncompute overlap test.
+
+\paragraph{Gate noise.} We add a single-qubit depolarizing channel of strength $p\in\{0.001, 0.003, 0.01\}$ after every gate, on every wire the gate touches. This is a standard first-order model of NISQ gate error, not a model of any specific device.
+
+\paragraph{Batched simulation.} PennyLane's mixed-state simulator processes one input at a time, which at 8 qubits took about one second per input on our machine and would make the sweep take days. We wrote a batched density-matrix simulator for this circuit family. It uses two exact identities: the depolarizing channel commutes with single-qubit unitaries on the same wire, so consecutive single-qubit gates and their noise can be fused, and without the CNOT ring the state stays a product state. The simulator agrees with \texttt{default.mixed} to within $10^{-13}$ in total variation on random circuits, with and without entanglement, at $p\in\{0, 0.01, 0.05\}$ (test included in the code release).
+
+\paragraph{Device noise models.} Uniform depolarizing noise ignores the errors that dominate real devices. As a second, device-level test we rebuilt the trained VQCs gate for gate in Qiskit~\citep{qiskit2024} (agreement with the PennyLane model to $10^{-10}$ in every $\langle Z_i\rangle$, test included) and executed them with \devShots{} shots on Qiskit Aer noise models of two IBM Heron-generation chips, \texttt{FakeFez} and \texttt{FakeMarrakesh}. Each model is a calibration snapshot of a real chip: per-qubit readout error, $T_1$/$T_2$ relaxation, per-gate error rates, the native gate set, and the heavy-hex coupling map. Circuits are transpiled once per model (optimization level 3, inputs left as free parameters), so the qubit layout and SWAP routing are fixed across inputs, as they would be on hardware. The same code submits to a real IBM device by changing the backend object. Simulating the routed entangled circuit costs about 1.6\,s per input on our machine, so we ran the unentangled VQC on every dataset and seed and on both chips, and the entangled VQC on every dataset for seed 0 on \texttt{FakeFez}; this scope was fixed before running. Besides the two policies below, a third, \emph{cross-device}, calibrates on one chip and deploys on the other, a proxy for recalibration that has gone stale.
+
+\paragraph{Two deployment policies.} \emph{Drift}: temperature and conformal threshold are fit using exact, noiseless simulator outputs, then the model is tested under noise. This mimics calibrating in simulation and deploying on hardware. \emph{Recalibrated}: temperature and threshold are fit under the same noise as the test set. Under this policy the data stay exchangeable, so conformal coverage should hold by theory. We use this as a check.
+
+\section{Results}
+We report means over \nSeeds{} seeds and all \nDatasets{} datasets unless stated otherwise. Per-dataset means and standard deviations for every model are in Table~\ref{tab:main} (Appendix~\ref{app:tables}).
+
+\subsection{RQ1: Are quantum classifiers calibrated?}\label{sec:rq1}
+Figure~\ref{fig:ece} shows expected calibration error before and after temperature scaling. On raw probabilities the quantum kernel has the lowest ECE of all seven models (\eceRawQK), followed by the RBF-SVM (\eceRawSVM). Both produce probabilities through Platt scaling, which is itself a calibration step, so this is not a property of the quantum feature map. The entangled VQC has the highest raw ECE (\eceRawVQC) and stays the worst after temperature scaling (\eceTsVQC). The unentangled VQC (\eceTsVQCne) and the quantum kernel (\eceTsQK) end up level with the classical models, whose post-scaling ECE ranges from \eceTsMLPm{} (matched MLP) to \eceTsLR{} (logistic regression).
+
+The reliability diagrams in Figure~\ref{fig:rel} show the direction of the error. The entangled VQC lies below the diagonal, so it is overconfident, and it is the only quantum model whose fitted temperature is above one (median \tempVQC). The large default MLP is overconfident in the same way (median temperature \tempMLPd), which is the familiar behaviour of over-parameterised networks~\citep{guo2017}. Logistic regression is underconfident (median temperature \tempLR).
+
+Accuracy follows the pattern of \citet{bowles2024}. The quantum kernel (\accQK) and the unentangled VQC (\accVQCne) are within the range of the classical baselines (\accLR{} to \accMLPd), and the entangled VQC is clearly behind (\accVQC). It trails the unentangled VQC on four of five tasks, most of all on linearly separable data, where it reaches only \accVQCLS{} against \accVQCneLS.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\linewidth]{figs/fig_ece.pdf}
+\caption{Expected calibration error (15 bins) on raw probabilities and after temperature scaling, averaged over \nJobs{} dataset--seed runs. Dots are per-dataset means. Hatched bars are quantum models.}
+\label{fig:ece}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figs/fig_reliability.pdf}
+\caption{Reliability diagrams on raw probabilities, pooled over all datasets and seeds. Points below the dotted diagonal are overconfident.}
+\label{fig:rel}
+\end{figure}
+
+\subsection{RQ2: Does conformal prediction work for quantum classifiers?}\label{sec:rq2}
+Without noise, it does. At $\alpha=0.1$ every model's mean LAC coverage is between \covVQC{} and \covMLPd, as the exchangeable split guarantees. The models differ in efficiency (Figure~\ref{fig:size}). The entangled VQC needs the largest sets (mean size \sizeVQC), meaning it abstains on roughly a quarter of test inputs. All other models, quantum or classical, are between \sizeSVM{} and \sizeLR. Mean sizes below one occur on the easy tasks: when a model is more accurate than $1-\alpha$, LAC is allowed to return empty sets, and it does. This detail matters again in Section~\ref{sec:mech}. Coverage of the worse-covered class is lowest on the two imbalanced medical tasks for every model (Table~\ref{tab:main}); this is a known property of marginal conformal guarantees, not something specific to quantum models.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figs/fig_setsize.pdf}
+\caption{Mean LAC set size at 90\% target coverage per dataset (mean $\pm$ one standard deviation over seeds). A size of 1 means every prediction is a single label; larger means the model abstains more often. Squares are quantum models.}
+\label{fig:size}
+\end{figure}
+
+\subsection{RQ3: Does entanglement matter?}\label{sec:rq3}
+In this circuit family, removing the CNOT ring helps, on average, on every axis we measure. Accuracy rises from \accVQC{} to \accVQCne, ECE after scaling falls from \eceTsVQC{} to \eceTsVQCne, mean set size falls from \sizeVQC{} to \sizeVQCne, and, as the next section shows, the unentangled model is far less sensitive to noise. This agrees with the entanglement ablation of \citet{bowles2024}. We do not read it as a general statement about entanglement: it is one ansatz with a fixed training budget, and a deeper study would vary depth, connectivity and readout.
+
+\subsection{RQ4: What does noise do to coverage?}\label{sec:rq4}
+\paragraph{Shot noise.} Figure~\ref{fig:shots} and Table~\ref{tab:noise} compare the two deployment policies. When the temperature and conformal threshold are fit on exact expectation values and the model is then run with a finite number of shots, coverage falls as shots decrease. At 64 shots the mean coverage of the 90\% predictor is \covVQCDriftPZeroSLo{} for the entangled VQC and \covQKDriftSLo{} for the quantum kernel. It is below 0.85 in \nLowVQC{} of \nJobs{} runs for the entangled VQC (lowest \minDriftLoVQC) and \nLowQK{} of \nJobs{} for the quantum kernel (lowest \minDriftLoQK). The unentangled VQC is much more robust (\covVQCneDriftPZeroSLo; below 0.85 in \nLowVQCne{} runs). Recalibrating with the same shot budget as deployment restores nominal coverage: averaged over every shot and noise setting, recalibrated coverage is \meanMatchedVQC{} (VQC), \meanMatchedVQCne{} (VQC, no ent.) and \meanMatchedQK{} (Q-kernel), with single-run values as low as \minMatchedVQC, consistent with the sampling spread expected from calibration sets of 156 to 300 points.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\linewidth]{figs/fig_shots.pdf}
+\caption{Coverage of the 90\% LAC predictor as the number of shots per input decreases (no gate noise), averaged over all runs. Left: threshold fit on exact expectation values. Right: threshold fit with the same shot budget as the test set.}
+\label{fig:shots}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\small
+\input{tab_noise.tex}
+\caption{Mean test coverage of the 90\% LAC predictor over all \nJobs{} runs, for each depolarizing strength $p$ and shot budget. Each cell shows drift (calibrated on the exact, noiseless simulator) / recalibrated (calibrated under the test noise).}
+\label{tab:noise}
+\end{table}
+
+\paragraph{Gate noise.} Averaged over datasets, depolarizing noise looks harmless for coverage: with exact expectations, the entangled VQC's drift coverage at $p=0.01$ is \covVQCDriftPTenSInf{} (Table~\ref{tab:noise}). The average hides opposite effects (Table~\ref{tab:noiseds}, Figure~\ref{fig:noise}). On linearly separable data the VQC over-covers (\covDepolVQCLS, mean set size \sizeDepolVQCLS), so it becomes safe but uninformative. On two curves it under-covers badly: coverage drops to \covDepolVQCTC, the worse-covered class drops from \worstCleanVQCTC{} to \worstDepolVQCTC, and the mean set size falls to \sizeDepolVQCTC{} because many test inputs get an empty set. Combining the two noise sources is worst: at $p=0.01$ and 64 shots, drift coverage of the entangled VQC is \covDriftWorstVQC, and recalibration brings it back to \covMatchedWorstVQC.
+
+\begin{table}[t]
+\centering
+\small
+\resizebox{\linewidth}{!}{\input{tab_noise_ds.tex}}
+\caption{Per-dataset coverage under the drift policy (calibrated on the exact, noiseless simulator), 90\% target. Left: 64 shots, no gate noise. Right: depolarizing $p=0.01$ with exact expectations, with the coverage of the worse-covered class and the mean set size.}
+\label{tab:noiseds}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figs/fig_noise.pdf}
+\caption{Depolarizing gate noise with exact expectations, averaged over all runs. Solid: calibrated on the noiseless simulator. Dashed: recalibrated under the same noise. Averages hide dataset-level shifts in both directions (Table~\ref{tab:noiseds}).}
+\label{fig:noise}
+\end{figure}
+
+\subsection{Why: readout concentration and a sign rule}\label{sec:mech}
+To explain these effects we retrained the seed-0 VQCs on every dataset and inspected the readout head (\texttt{src/diagnose.py}).
+
+\paragraph{Shot fragility comes from concentrated readouts.} The entangled VQC's expectation values are concentrated near zero: the mean $|\langle Z_i\rangle|$ on test inputs is \dgAbsZMinVQC{} to \dgAbsZMaxVQC{} across datasets, against \dgAbsZMinVQCne{} to \dgAbsZMaxVQCne{} without entanglement. To produce usable logits from such small signals, training drives the head weights up ($\|w\|$ of \dgWNormMinVQC{} to \dgWNormMaxVQC, against \dgWNormMinVQCne{} to \dgWNormMaxVQCne). The standard error of a 64-shot estimate of $\langle Z_i\rangle$ is up to $1/8$ regardless of the model, so the large head amplifies it: the logit noise added by 64 shots is \dgNSRMinVQC{} to \dgNSRMaxVQC{} times the spread of the clean logits, against \dgNSRMinVQCne{} to \dgNSRMaxVQCne{} without entanglement. Calibrating on exact values then underestimates the spread of test scores, which is precisely the condition under which conformal coverage falls. This is a small-scale instance of the concentration phenomena studied for quantum kernels and barren plateaus~\citep{thanasilp2022,mcclean2018}: concentration does not only slow training, it also makes the trained model fragile to finite sampling.
+
+\paragraph{Gate noise contracts logits.} Depolarizing noise shrinks the readout toward zero, so the logits shrink toward the bias. Regressing noisy on clean logits (centred at the bias) gives a slope of \dgContrMinVQC{} to \dgContrMaxVQC{} for the entangled VQC at $p=0.01$. For the unentangled VQC the slope is \dgContrMinVQCne{} on every dataset, which equals the analytic value $(1-4p/3)^6=\analyticContraction$ for six depolarizing channels acting on a single-qubit Bloch vector. This is an independent check of the simulator.
+
+\paragraph{A sign rule.} For a binary LAC predictor, label $y$ enters the set when $\hat p_y \ge 1-\hat q$. If the clean model is more accurate than $1-\alpha$, then (up to sampling error and the finite-sample correction of the quantile) more than a $1-\alpha$ fraction of calibration points have $\hat p_y>1/2$, so the threshold $1-\hat q$ is above $1/2$; sets contain at most one label, and some are empty. Contracting the logits lowers $\hat p_y$ for most confident correct predictions until they fall below the threshold, and coverage drops. If instead the clean model is less accurate than $1-\alpha$, the threshold is below $1/2$; contraction pushes more inputs into the region where both labels pass, and coverage rises at the cost of larger sets. The rule therefore predicts the sign of the coverage shift from one number known before deployment. Across all \nJobsVQCTotal{} VQC runs, \signTot{} show a shift larger than 0.01 at $p=0.01$, and the rule predicts its sign in \signAgree{} of them (correlation between clean accuracy and the shift: \corrAccShift). The practical consequence is uncomfortable: gate noise silently breaks coverage for exactly the models that are good enough to be deployed.
+
+
+\subsection{Device noise models}\label{sec:device}
+Table~\ref{tab:device} repeats the deployment comparison with the device noise models of Section~\ref{sec:setup-noise}, at \devShots{} shots. \paragraph{Unentangled VQC.} After transpilation the circuit has \devTwoQVQCne{} two-qubit gates and depth \devDepthVQCne, and its readouts stay large (mean $|\langle Z_i\rangle|$ of \devAbsZVQCne{} on the device). Calibrating on the exact simulator and deploying on \texttt{FakeFez} gives mean coverage \devCovVQCneExFez{} (lowest run \devCovMinVQCneExFez; \devLowVQCneExFez{} of \devRunsVQCne{} runs below 0.85), recalibrating on the device gives \devCovVQCneFezFez{} (one recalibrated run falls to \devCovMinVQCneFezFez, within the calibration-set sampling spread noted in Section~\ref{sec:rq4}), and calibrating on \texttt{FakeFez} but deploying on \texttt{FakeMarrakesh} gives \devCovVQCneFezMar. Shot noise alone, at the same shot count and on the same runs, gives \devRefShotVQCne{} under the drift policy, so for this circuit the readout, gate and relaxation errors of a current device add nothing measurable to the coverage loss. At $\alpha=0.05$ the picture is the same (\devCovFiveVQCneExFez{} drift, \devCovFiveVQCneFezFez{} recalibrated). The same holds for the cross-device policy: two chips of the same generation are close enough that a threshold fit on one transfers to the other for a circuit this shallow.
+\paragraph{Entangled VQC.} Routing the CNOT ring onto the heavy-hex coupling map uses \devQubitsVQC{} physical qubits, \devTwoQVQC{} two-qubit gates and depth \devDepthVQC{} (median over runs), and the readout concentration of Section~\ref{sec:mech} survives on the device (mean $|\langle Z_i\rangle|$ of \devAbsZVQC, against \devAbsZVQCne{} without entanglement). Accuracy falls from \devCleanAccVQC{} on the exact simulator to \devAccVQCExFez{} on \texttt{FakeFez}. Coverage of the 90\% predictor is \devCovVQCExFez{} under the drift policy (lowest run \devCovMinVQCExFez) and \devCovVQCFezFez{} after recalibrating on the device (lowest \devCovMinVQCFezFez). On the same \devRunsVQC{} runs, the main sweep gives \devRefShotVQC{} for shot noise alone at the same shot count, \devRefDepolMidVQC{} for depolarizing noise at $p=0.003$ plus shots, and \devRefDepolVQC{} at $p=0.01$ plus shots. The device model therefore behaves like shot noise plus mild gate noise: with \devRunsVQC{} runs the first three values are within sampling spread of each other, but none approaches the $p=0.01$ case, which should be read as a stress test rather than a model of a current device. On a chip of this generation, at these circuit sizes, finite sampling of concentrated readouts remains the main risk to coverage, and calibrating with the deployment shot budget remains the remedy.
+\begin{table}[t]
+\centering
+\caption{Device noise models (\devShots{} shots). Coverage of the 90\% LAC predictor. ``exact$\to$Fez'': calibrated on exact simulator outputs, deployed on the \texttt{FakeFez} noise model (drift); ``Fez$\to$Fez'': calibrated and deployed on it (recalibrated); ``Fez$\to$Marrakesh'': calibrated on \texttt{FakeFez}, deployed on \texttt{FakeMarrakesh} (cross-device).}\label{tab:device}
+\small
+\resizebox{\linewidth}{!}{\input{tab_device.tex}}
+\end{table}
+
+\section{Discussion}
+%%DRAFT: user to rewrite in own voice
+\paragraph{No uncertainty advantage, and one clear risk.} In this benchmark, quantum classifiers that train well are about as calibrated and as efficient under conformal prediction as small classical models, and never better. This extends the accuracy finding of \citet{bowles2024} to uncertainty, and agrees with the comparable calibration error reported by \citet{gillani2026ids} on a different task. The quantum-specific risk is not calibration on a noiseless simulator but the gap between the simulator and the device.
+
+\paragraph{Practical recommendations.} (1) Never calibrate a quantum classifier on exact expectation values if it will be run with finite shots. Calibrate with the deployment shot budget, or use a method that models shot randomness explicitly, such as quantum conformal prediction~\citep{park2023qcp}. (2) Inspect readout magnitudes after training. Small $|\langle Z\rangle|$ with large head weights is a cheap warning sign of shot fragility. (3) If the model's clean accuracy is above the target coverage, expect gate-noise drift to cause under-coverage rather than over-coverage, and recalibrate on the device. Recalibration needs only a few hundred labelled inputs run on the device. (4) For drifting hardware, online recalibration~\citep{spencer2025aqcp} is the natural next step; our sign rule suggests which models need it most.
+
+\paragraph{Relation to theory.} Under the recalibrated policy, calibration and test data are exchangeable, so the conformal guarantee applies and our results only confirm it. The drift policy is a distribution shift, for which no guarantee exists~\citep{tibshirani2019,barber2023}. Our contribution is to measure how large the resulting coverage loss is for realistic shot budgets and noise levels, and to explain its direction.
+
+\paragraph{Next step: real drift on real hardware.} Device noise models are snapshots, so they cannot show what matters most for the drift policy: how much a real chip changes between the day a model is calibrated and the day it is used. The released pipeline is built to measure this directly. Calibration and test inputs of the unentangled VQC should, by our estimate, fit within the free monthly allowance of IBM's cloud devices, so a model calibrated on a device in one month and deployed on it in the next gives a measurement of temporal drift as a loss of conformal coverage, at no cost. We leave that run to a follow-up version.
+
+\section{Limitations}
+All experiments use classical simulation of 8 qubits; no real quantum hardware was used. The main noise model is uniform depolarizing noise, which ignores readout error, crosstalk and coherent errors. The device noise models of Section~\ref{sec:device} add readout error, relaxation and per-gate error rates, but each is a static snapshot: it contains no time-varying drift, which is exactly the effect a real calibrate-then-deploy gap would add, and it omits crosstalk and leakage. Because of simulation cost the entangled VQC was run on device models for one seed per dataset only. The tasks are binary with 8 input features. Hyperparameters are fixed rather than tuned for every model, following a single protocol for quantum and classical models alike; a per-model tuning budget could change individual rankings. The medical tasks use PCA features, so their absolute accuracies are far below image models and should not be read as clinical results.
+
+\section*{Reproducibility}
+% TODO(user): make the repository public before submission.
+{\sloppy Code, vendored data generators and all raw logs are available at \url{https://github.com/Sahilo6/qml-trust}.
+Running \texttt{python src/run\_all.py} reproduces the results; \texttt{src/tables.py} and \texttt{src/figures.py} regenerate every table, figure and number in the text. \texttt{src/run\_device.py} reproduces Section~\ref{sec:device}, and \texttt{hardware/ibm/run\_ibm.py} is written to run the same experiment on a real IBM device (calibrate in one month, deploy in the next); only its local dry-run mode on the device noise models has been tested.\par}
+
+\section*{Acknowledgements}
+% TODO(user): confirm wording
+The author used an AI coding assistant (Claude Code) to help write the experiment code and draft parts of the text. All experiments were run, and all numbers checked, by the author, who takes full responsibility for the content.
+
+
+\appendix
+\section{Full results}\label{app:tables}
+\begin{table}[h]
+\centering
+\scriptsize
+\resizebox{\linewidth}{!}{\input{tab_main.tex}}
+\caption{Clean (noise-free) results per dataset: mean \std{standard deviation} over \nSeeds{} seeds. ECE and NLL after temperature scaling (TS) use the temperature fit on the temperature split. Coverage and set size are for LAC at 90\% target. $^\dagger$ quantum model.}
+\label{tab:main}
+\end{table}
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+\end{document}
